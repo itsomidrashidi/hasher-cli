@@ -1,6 +1,8 @@
 /**
  * Node Hasher CLI - Main entry point
  * This is the main file that gets executed when running the application
+ * @author Omid Rashidifam
+ * @version 1.0.0
  */
 
 // Import required modules
@@ -27,15 +29,9 @@ COMMANDS:
     exit                Exit the application
 
 OPTIONS:
-    --salt-rounds <n>   Number of salt rounds (default: 12)
-    --output <format>   Output format: text, json (default: text)
-
-EXAMPLES:
-    hash-string "mypassword"
-    hash-string "mypassword" --salt-rounds 15
-    hash-string "mypassword" --output json
-    help
-    exit
+    -a, --algorithm <algorithm>   Algorithm to use: bcrypt, argon2, md5, sha256, sha512 (default: bcrypt)
+    -r, --salt-rounds <n>   Number of salt rounds (default: 12)
+    -o, --output <format>   Output format: text, json (default: text)
 
 FEATURES:
     - BCrypt password hashing with configurable salt rounds
@@ -65,24 +61,39 @@ function showProgress(message) {
 function parseCommand(input) {
     const parts = input.trim().split(' ');
     const command = parts[0];
-    const args = parts.slice(1);
     
     const options = {
         saltRounds: 12,
-        output: 'text'
+        output: 'text',
+        algorithm: 'bcrypt'
     };
     
-    // Parse options for the command
-    for (let i = 0; i < args.length; i++) {
-        if (args[i] === '--salt-rounds' && args[i + 1]) {
-            options.saltRounds = parseInt(args[i + 1]);
-            i++; // Skip next argument
-        } else if (args[i] === '--output' && args[i + 1]) {
-            options.output = args[i + 1];
-            i++; // Skip next argument
+    // Find string argument and options
+    let args = [];
+    
+    // Parse all arguments
+    for (let i = 1; i < parts.length; i++) {
+        if (parts[i] === '-a' || parts[i] === '--algorithm') {
+            if (parts[i + 1]) {
+                options.algorithm = parts[i + 1];
+                i++; // Skip next argument
+            }
+        } else if (parts[i] === '-r' || parts[i] === '--salt-rounds') {
+            if (parts[i + 1]) {
+                options.saltRounds = parseInt(parts[i + 1]);
+                i++; // Skip next argument
+            }
+        } else if (parts[i] === '-o' || parts[i] === '--output') {
+            if (parts[i + 1]) {
+                options.output = parts[i + 1];
+                i++; // Skip next argument
+            }
+        } else {
+            // This is part of the string to hash
+            args.push(parts[i]);
         }
     }
-    
+
     return { command, args, options };
 }
 
@@ -90,7 +101,7 @@ function parseCommand(input) {
 async function handleHashCommand(args, options) {
     if (args.length === 0) {
         console.log('Error: No string provided to hash.');
-        console.log('Usage: hash-string <string> [options]');
+        console.log('Usage: hash-string <string> -a, --algorithm <algorithm> -r, --salt-rounds <n> -o, --output <format>');
         console.log('Tip: Use quotes around your string if it contains spaces.');
         return;
     }
@@ -101,7 +112,33 @@ async function handleHashCommand(args, options) {
     const stopProgress = showProgress('Hashing your string...');
     
     try {
-        const hashedResult = await StringHasher.bcrypt(input, options.saltRounds);
+        let hashedResult;
+        
+        switch (options.algorithm) {
+            case 'bcrypt':
+                hashedResult = await StringHasher.bcrypt(input, options.saltRounds);
+                break;
+            case 'argon2':
+                hashedResult = await StringHasher.argon2(input);
+                break;
+            case 'md5':
+                hashedResult = StringHasher.md5(input);
+                break;
+            case 'sha256':
+                hashedResult = StringHasher.sha256(input);
+                break;
+            case 'sha512':
+                hashedResult = StringHasher.sha512(input);
+                break;
+            default:
+                stopProgress();
+                console.log('Error: Invalid algorithm.');
+                console.log('Available algorithms: bcrypt, argon2, md5, sha256, sha512');
+                console.log('Tip: Use "help" to see available algorithms.');
+                logger.error(`Invalid algorithm: ${algorithm}`);
+                return;
+        }
+
         stopProgress();
         
         if (options.output === 'json') {
@@ -109,19 +146,25 @@ async function handleHashCommand(args, options) {
                 success: true,
                 input: input,
                 hash: hashedResult,
-                algorithm: 'bcrypt',
+                algorithm: options.algorithm,
                 saltRounds: options.saltRounds
             }, null, 2));
         } else {
             console.log('Hash generated successfully!');
             console.log('Input:', input);
             console.log('Hash:', hashedResult);
-            console.log('Algorithm: BCrypt');
+            console.log('Algorithm:', options.algorithm);
             console.log('Salt rounds:', options.saltRounds);
         }
         
         logger.info(`String hashed successfully for input: ${input.substring(0, 10)}...`);
         logger.info(`Hashed Result: ${hashedResult}`);
+        logger.info(`Algorithm: ${options.algorithm}`);
+        if(options.algorithm === 'bcrypt') {
+            logger.info(`Salt Rounds: ${options.saltRounds}`);
+        }
+        logger.info(`Output Format: ${options.output}`);
+        
     } catch (error) {
         stopProgress();
         console.log('Error: Failed to hash string.');
@@ -158,6 +201,7 @@ async function handleCommand(input) {
         default:
             console.log(`Error: Unknown command "${command}".`);
             console.log('Tip: Use "help" to see available commands.');
+            logger.error(`Unknown command: ${command}`);
             break;
     }
 }
@@ -170,7 +214,9 @@ async function mainLoop() {
     
     while (true) {
         const input = await new Promise((resolve) => {
-            rl.question('hasher> ', resolve);
+            rl.question('hasher> ', (input) => {
+                resolve(input);
+            });
         });
         
         await handleCommand(input);
@@ -187,6 +233,7 @@ async function main() {
         console.log('Error:', error.message);
         console.log('Tip: Try restarting the application or check the logs.');
         logger.error(`Application error: ${error.message}`);
+
         rl.close();
         process.exit(1);
     }
