@@ -9,26 +9,18 @@ class LoggerClass {
       this.logFilePath = "./logs/logs.txt";
     }
     
-  // Method for logging simple messages
-  simpleLog(message) { 
-    console.log(`${message}`); 
-  }
-
     // Method for logging informational messages
-    info(message) { 
-      console.info(`[INFO] - ${message}`); 
+    info(message) {
       fs.appendFileSync(this.logFilePath, `[INFO] - ${this.timestamp} - ${message}\n`);
     }
     
     // Method for logging warning messages
     warn(message) {
-       console.warn(`[WARN] - ${message}`);
        fs.appendFileSync(this.logFilePath, `[WARN] - ${this.timestamp} - ${message}\n`);
     }
 
     // Method for logging error messages
-    error(message) { 
-      console.error(`[ERROR] - ${message}`);
+    error(message) {
       fs.appendFileSync(this.logFilePath, `[ERROR] - ${this.timestamp} - ${message}\n`);
     }
   }
